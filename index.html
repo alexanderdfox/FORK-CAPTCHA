@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>Layered Random Color Clock</title>
+	<style>
+		:root {
+			--rotation: 0deg;
+			--clock-size: 85vmin;
+		}
+
+		body {
+			margin: 0;
+			background: #000;
+			color: #fff;
+			font-family: 'Arial Black', Gadget, sans-serif;
+			overflow: hidden;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			height: 100vh;
+		}
+
+		.container {
+			position: relative;
+			width: var(--clock-size);
+			height: var(--clock-size);
+			display: grid;
+			place-items: center;
+		}
+
+		/* LAYER 1: Static a.png (Bottom) */
+		#layer-a {
+			grid-area: 1 / 1;
+			z-index: 1;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+			pointer-events: none;
+		}
+
+		/* LAYER 2: Numbers (Middle) */
+		#number-container {
+			grid-area: 1 / 1;
+			z-index: 2;
+			width: 100%;
+			height: 100%;
+			position: relative;
+		}
+
+		.clock-num {
+			position: absolute;
+			font-size: 7vmin;
+			transform: translate(-50%, -50%);
+			font-weight: 900;
+			text-shadow: 0 0 10px rgba(0,0,0,0.5); /* Helps legibility */
+			pointer-events: none;
+		}
+
+		/* LAYER 3: Rotating b.png (Top) */
+		#layer-b {
+			grid-area: 1 / 1;
+			z-index: 3;
+			width: 100%;
+			height: 100%;
+			object-fit: contain;
+			pointer-events: none;
+			transform: rotate(var(--rotation));
+			/* 'screen' makes numbers visible through dark areas of b.png */
+			mix-blend-mode: screen; 
+		}
+
+		/* Controls */
+		.ui {
+			position: fixed;
+			bottom: 25px;
+			z-index: 100;
+			background: rgba(15, 15, 15, 0.95);
+			padding: 15px 30px;
+			border-radius: 50px;
+			border: 1px solid #444;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 8px;
+			box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+		}
+
+		input[type="range"] { width: 280px; cursor: pointer; }
+		.label { font-size: 12px; color: #888; font-family: monospace; }
+		
+		button {
+			background: #333;
+			border: none;
+			color: #eee;
+			padding: 6px 15px;
+			border-radius: 20px;
+			cursor: pointer;
+			font-size: 11px;
+			transition: background 0.2s;
+		}
+		button:hover { background: #555; }
+	</style>
+</head>
+<body>
+
+<div class="ui">
+	<div class="label">ANGLE: <span id="angleText">0</span>°</div>
+	<input type="range" id="rotationSlider" min="0" max="720" value="0" step="1">
+	<button onclick="initClockNumbers()">RANDOMIZE ALL</button>
+</div>
+
+<div class="container">
+	<img src="a.png" id="layer-a">
+	<div id="number-container"></div>
+	<img src="b.png" id="layer-b">
+</div>
+
+<script>
+	const container = document.getElementById('number-container');
+	const slider = document.getElementById('rotationSlider');
+	const angleText = document.getElementById('angleText');
+	let currentRotation = 0;
+
+	const palette = [
+		'#FF5733', '#33FF57', '#3357FF', '#FF33FF', 
+		'#33FFFF', '#FFFF33', '#FF8C00', '#7FFF00', 
+		'#00CED1', '#FF1493', '#ADFF2F', '#00BFFF'
+	];
+
+	function initClockNumbers() {
+		container.innerHTML = ''; 
+		const radius = 28; // Slightly inside the wheel
+		
+		for (let i = 0; i < 12; i++) {
+			const span = document.createElement('span');
+			span.className = 'clock-num';
+			
+			// Random Value
+			span.textContent = Math.floor(Math.random() * 99) + 1;
+			
+			// Random Color
+			span.style.color = palette[Math.floor(Math.random() * palette.length)];
+			
+			// Clock position
+			const angle = (i / 12) * (Math.PI * 2) - (Math.PI / 2);
+			const x = Math.cos(angle) * radius;
+			const y = Math.sin(angle) * radius;
+			
+			span.style.left = `calc(50% + ${x}vmin)`;
+			span.style.top = `calc(50% + ${y}vmin)`;
+			
+			container.appendChild(span);
+		}
+	}
+
+	function updateRotation(val) {
+		currentRotation = Math.max(0, Math.min(720, val));
+		document.documentElement.style.setProperty('--rotation', `${currentRotation}deg`);
+		slider.value = currentRotation;
+		angleText.textContent = Math.round(currentRotation);
+	}
+
+	slider.addEventListener('input', (e) => updateRotation(e.target.value));
+
+	window.addEventListener('wheel', (e) => {
+		e.preventDefault();
+		const direction = e.deltaY > 0 ? -1 : 1;
+		updateRotation(currentRotation + direction);
+	}, { passive: false });
+
+	initClockNumbers();
+</script>
+</body>
+</html>
