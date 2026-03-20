@@ -65,20 +65,12 @@ body {
   mix-blend-mode: screen;
 }
 
-/* Numbers */
+/* Numbers container */
 .numbers {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-}
-.num {
-  position: absolute;
-  font-size: 3.8vmin;
-  font-weight: bold;
-  transform: translate(-50%, -50%);
-  text-shadow: 0 0 10px #000, 0 2px 6px #000;
-  letter-spacing: 1px;
 }
 
 /* UI – always on top */
@@ -133,7 +125,73 @@ button:hover { background: linear-gradient(#555, #333); }
 <div class="spinner" id="spinner"></div>
 
 <script>
-// Core
+// ────────────────────────────────────────────────
+// Lazy canvas-based number generator with per-instance random color
+// Smaller canvas size to match "original numbers" feel
+// ────────────────────────────────────────────────
+const numberImageCache = new Map(); // key = `${num}-${color}`
+
+function randomVibrantHSL() {
+  const h = Math.floor(Math.random() * 360);
+  const s = 90 + Math.random() * 10;   // very saturated
+  const l = 62 + Math.random() * 13;   // bright but readable
+  return { h, s, l, str: `hsl(${h}, ${s}%, ${l}%)` };
+}
+
+function getNumberImage(num, colorHSL) {
+  const cacheKey = `${num}-${colorHSL.str}`;
+  if (numberImageCache.has(cacheKey)) {
+	return numberImageCache.get(cacheKey);
+  }
+
+  const size = 100;                   // smaller canvas → more like original text scale
+  const fontSize = 58;
+  const shadowOffset = { x: 3, y: 3 };
+  const shadowBlur = 4;
+  const shadowColor = 'rgba(0,0,0,0.9)';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, size, size);
+
+  const text = num.toString().padStart(2, '0');
+
+  ctx.font = `900 ${fontSize}px Arial Black, Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const x = size / 2;
+  const y = size / 2 - 2;   // tiny centering tweak
+
+  // Shadow
+  ctx.shadowColor = shadowColor;
+  ctx.shadowBlur = shadowBlur;
+  ctx.shadowOffsetX = shadowOffset.x;
+  ctx.shadowOffsetY = shadowOffset.y;
+  ctx.fillStyle = shadowColor;
+  ctx.fillText(text, x, y);
+
+  // Reset shadow
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+
+  // Colored text
+  ctx.fillStyle = colorHSL.str;
+  ctx.fillText(text, x, y);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  numberImageCache.set(cacheKey, dataUrl);
+  return dataUrl;
+}
+
+// ────────────────────────────────────────────────
+// Core variables
+// ────────────────────────────────────────────────
 const spinner = document.getElementById("spinner");
 const slider = document.getElementById("slider");
 const angleText = document.getElementById("angleText");
@@ -141,7 +199,9 @@ const randomizeBtn = document.getElementById("randomize");
 
 let globalRotation = 0;
 
-// Create bearing – ALL have 4 numbers now
+// ────────────────────────────────────────────────
+// Create one bearing – 4 compact numbers each
+// ────────────────────────────────────────────────
 function createBearing(offsetX, offsetY) {
   const bearing = document.createElement("div");
   bearing.className = "bearing";
@@ -158,30 +218,41 @@ function createBearing(offsetX, offsetY) {
 
   const numbers = document.createElement("div");
   numbers.className = "numbers";
-  const palette = ['#FF3366','#33FF99','#3399FF','#FFCC33','#CC33FF','#00FFFF','#FF6B6B','#4ECDC4','#FFD700','#FF69B4'];
 
   const count = 4;
+  const radiusFactor = 0.34;   // slightly larger radius to use available space better
+
   for (let i = 0; i < count; i++) {
-	const n = document.createElement("span");
-	n.className = "num";
-	n.textContent = String(Math.floor(Math.random() * 90) + 10).padStart(2, '0');
-	n.style.color = palette[Math.floor(Math.random() * palette.length)];
+	const img = document.createElement("img");
+	img.className = "num";
+
+	const randNum = Math.floor(Math.random() * 100);
+	const color = randomVibrantHSL();
+	img.src = getNumberImage(randNum, color);
+
+	img.style.position = "absolute";
+	img.style.transform = "translate(-50%, -50%)";
 	
-	// Even 90° spacing starting from top-right-ish for better visual balance
+	img.style.width = "11vmin";          // compact size – fits 4 nicely in 22vmin bearing
+	img.style.height = "auto";
+	img.style.pointerEvents = "none";
+
 	const angle = (i / count) * Math.PI * 2 + Math.PI / 4;
-	const r = 7.2;
+	const r = 22 * radiusFactor;
 	const px = Math.cos(angle) * r;
 	const py = Math.sin(angle) * r;
-	
-	n.style.left = `calc(50% + ${px}vmin)`;
-	n.style.top  = `calc(50% + ${py}vmin)`;
-	numbers.appendChild(n);
+
+	img.style.left = `calc(50% + ${px}vmin)`;
+	img.style.top  = `calc(50% + ${py}vmin)`;
+
+	numbers.appendChild(img);
   }
 
   bearing.appendChild(imgA);
   bearing.appendChild(numbers);
   bearing.appendChild(imgB);
 
+  // ── Drag only top layer ──
   let topLayerRotation = 0;
   let isDragging = false;
   let startAngle = 0;
@@ -226,13 +297,16 @@ function createBearing(offsetX, offsetY) {
   return bearing;
 }
 
+// ────────────────────────────────────────────────
+// Initialize
+// ────────────────────────────────────────────────
 function init() {
   spinner.innerHTML = "";
 
   // Center
   spinner.appendChild(createBearing(0, 0));
 
-  // Three arms
+  // Arms
   const radius = 27;
   for (let i = 0; i < 3; i++) {
 	const angle = (i / 3) * Math.PI * 2 - Math.PI / 2;
